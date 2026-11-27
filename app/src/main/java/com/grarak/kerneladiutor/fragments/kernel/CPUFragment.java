@@ -334,7 +334,7 @@ public class CPUFragment extends RecyclerViewFragment {
 
         SelectView max = new SelectView();
         max.setTitle(getString(R.string.cpu_max_freq));
-        max.setSummary("Persistent MTK PPM ceiling for this cluster.");
+        max.setSummary("Requested ceiling. Thermal and power limits can lower it.");
         max.setItems(mCPUFreq.getAdjustedFreq(cpu, getActivity()));
         max.setOnItemSelected((selectView, position, item) -> mCPUFreq.setMaxFreq(
                 mCPUFreq.getFreqs(cpu).get(position), cpu, cpu, getActivity()));
@@ -344,7 +344,7 @@ public class CPUFragment extends RecyclerViewFragment {
         if (T227UDVFS.hasMinControl(cpu)) {
             min = new SelectView();
             min.setTitle(getString(R.string.cpu_min_freq));
-            min.setSummary("Persistent MTK PPM floor for this cluster.");
+            min.setSummary("Requested floor, capped by the effective maximum.");
             min.setItems(mCPUFreq.getAdjustedFreq(cpu, getActivity()));
             min.setOnItemSelected((selectView, position, item) -> mCPUFreq.setMinFreq(
                     mCPUFreq.getFreqs(cpu).get(position), cpu, cpu, getActivity()));

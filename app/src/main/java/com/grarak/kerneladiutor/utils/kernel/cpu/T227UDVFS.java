@@ -26,6 +26,8 @@ public final class T227UDVFS {
             "/proc/cpufreq/MT_CPU_DVFS_L/cpufreq_oc_max_freq";
     private static final String LL_MAX =
             "/proc/cpufreq/MT_CPU_DVFS_LL/cpufreq_oc_max_freq";
+    private static final String L_MIN =
+            "/proc/cpufreq/MT_CPU_DVFS_L/cpufreq_oc_min_freq";
     private static final String LL_MIN =
             "/proc/cpufreq/MT_CPU_DVFS_LL/cpufreq_oc_min_freq";
     private static final String CPU_POLICY = "/sys/devices/system/cpu/cpufreq/policy%d";
@@ -69,19 +71,25 @@ public final class T227UDVFS {
         Control.runSetting(Control.write(String.valueOf(frequency), path), category, path, context);
     }
 
-    /** The MT6765 vendor driver exposes a persistent user floor only for LL. */
+    private static String getMinPath(int cpu) {
+        return isLPolicy(cpu) ? L_MIN : LL_MIN;
+    }
+
     public static boolean hasMinControl(int cpu) {
-        return !isLPolicy(cpu) && Utils.existFile(LL_MIN);
+        // Older kernels create the big-cluster file but reject reads and writes.
+        return getMinFreq(cpu) > 0;
     }
 
     public static int getMinFreq(int cpu) {
-        return hasMinControl(cpu) ? Utils.strToInt(Utils.readFile(LL_MIN)) : 0;
+        String path = getMinPath(cpu);
+        return Utils.existFile(path) ? Math.max(0, Utils.strToInt(Utils.readFile(path))) : 0;
     }
 
     public static void setMinFreq(int cpu, int frequency, String category, Context context) {
         removeLegacyFrequencySettings(context);
         if (hasMinControl(cpu)) {
-            Control.runSetting(Control.write(String.valueOf(frequency), LL_MIN), category, LL_MIN,
+            String path = getMinPath(cpu);
+            Control.runSetting(Control.write(String.valueOf(frequency), path), category, path,
                     context);
         }
     }

@@ -285,3 +285,17 @@ zero ZRAM I/O errors.
   The offline APK build and the Downloads copy checksum passed.
 - E:\KA-Names.apk and the tablet copy have SHA-256
   9a7000a4157c3603f2b2611a890d04d4e62421386faa36d9c61387162d31b3ad.
+
+## MT6765 CPU bounds in version code 273
+
+- The CPU cards probe the requested-floor proc endpoint for each cluster.
+  A numeric read gates the control because older kernels also create
+  the big-cluster node, but reject its reads and writes.
+- Each minimum is held under its own Apply on Boot key. The kernel
+  supplies the valid OPP list and intersects user requests with the
+  PPM thermal and power envelope.
+- The offline Windows build, host adapter check, APK verification,
+  and signer comparison with the installed app passed.
+- E:\KA-CPU.apk SHA-256
+  f34436ed7078118d4c4711da8de99a7eef3e52ef15c07ab15c205d4a4f7f33c3.
+  The two live controls will be checked with the new kernel on device.
