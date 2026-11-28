@@ -933,4 +933,12 @@
     <string name="t227_gpu_vcore_mv">%1$s mV</string>
     <string name="t227_gpu_vcore_unavailable">Unavailable</string>
     <string name="t227_gpu_vcore_write_failed">VCORE change could not be verified</string>
+    <string name="game_render_scale">Per-app render scale</string>
+    <string name="game_render_scale_summary">Adjust render resolution for games supported by Android Game Mode</string>
+    <string name="game_render_scale_unavailable">Android Game Mode does not offer custom scaling for this app</string>
+    <string name="game_render_scale_percent">Enter a scale from 30 to 100%</string>
+    <string name="game_render_scale_warning">100% is native resolution. Restart the game after changing scale.</string>
+    <string name="game_render_scale_standard">Standard mode</string>
+    <string name="game_render_scale_applied">Setting applied. Restart the game to use it.</string>
+    <string name="game_render_scale_failed">Android Game Mode could not verify the new setting</string>
 </resources>

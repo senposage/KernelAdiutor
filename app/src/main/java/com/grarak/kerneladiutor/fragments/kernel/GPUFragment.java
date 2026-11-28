@@ -21,7 +21,11 @@ package com.grarak.kerneladiutor.fragments.kernel;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.os.AsyncTask;
+import android.os.Build;
 import android.support.v7.widget.AppCompatEditText;
 import android.text.Editable;
 import android.text.InputType;
@@ -38,6 +42,7 @@ import com.grarak.kerneladiutor.utils.AppSettings;
 import com.grarak.kerneladiutor.utils.Utils;
 import com.grarak.kerneladiutor.utils.kernel.gpu.AdrenoIdler;
 import com.grarak.kerneladiutor.utils.kernel.gpu.GPUFreq;
+import com.grarak.kerneladiutor.utils.kernel.gpu.GameRenderScale;
 import com.grarak.kerneladiutor.utils.kernel.gpu.SimpleGPU;
 import com.grarak.kerneladiutor.utils.kernel.gpu.SuezGPU;
 import com.grarak.kerneladiutor.utils.kernel.gpu.T227GPU;
@@ -55,7 +60,9 @@ import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Created by willi on 12.05.16.
@@ -172,6 +179,106 @@ public class GPUFragment extends RecyclerViewFragment {
             card.addItem(mT227VsramView);
         }
         items.add(card);
+        if (Build.VERSION.SDK_INT >= 34) {
+            DescriptionView scale = new DescriptionView();
+            scale.setTitle(getString(R.string.game_render_scale));
+            scale.setSummary(getString(R.string.game_render_scale_summary));
+            scale.setOnItemClickListener(item -> chooseRenderScaleApp());
+            items.add(scale);
+        }
+    }
+
+    private void chooseRenderScaleApp() {
+        Activity activity = getActivity();
+        if (activity == null) return;
+        PackageManager manager = activity.getPackageManager();
+        Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        List<ResolveInfo> apps = new ArrayList<>(manager.queryIntentActivities(launcher, 0));
+        Collections.sort(apps, new ResolveInfo.DisplayNameComparator(manager));
+        Map<String, String> entries = new LinkedHashMap<>();
+        for (ResolveInfo app : apps) {
+            String packageName = app.activityInfo.packageName;
+            if (!activity.getPackageName().equals(packageName)) {
+                entries.put(packageName, app.loadLabel(manager) + "\n" + packageName);
+            }
+        }
+
+        List<String> packages = new ArrayList<>(entries.keySet());
+        CharSequence[] labels = entries.values().toArray(new CharSequence[0]);
+        new Dialog(activity).setTitle(R.string.game_render_scale)
+                .setItems(labels, (dialog, which) ->
+                        readRenderScale(activity, packages.get(which), labels[which]))
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    private void readRenderScale(Activity activity, String packageName, CharSequence label) {
+        new AsyncTask<Void, Void, GameRenderScale.State>() {
+            @Override
+            protected GameRenderScale.State doInBackground(Void... unused) {
+                return GameRenderScale.read(packageName);
+            }
+
+            @Override
+            protected void onPostExecute(GameRenderScale.State state) {
+                if (getActivity() != activity || activity.isFinishing()) return;
+                if (state == null) {
+                    Utils.toast(getString(R.string.game_render_scale_unavailable), activity);
+                    return;
+                }
+                showRenderScaleInput(activity, packageName, label, state);
+            }
+        }.execute();
+    }
+
+    private void showRenderScaleInput(Activity activity, String packageName, CharSequence label,
+                                      GameRenderScale.State state) {
+        LinearLayout layout = new LinearLayout(activity);
+        int padding = getResources().getDimensionPixelSize(R.dimen.dialog_padding);
+        layout.setPadding(padding, 0, padding, 0);
+        AppCompatEditText input = new AppCompatEditText(activity);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setHint(R.string.game_render_scale_percent);
+        if (state.customMode) input.setText(Integer.toString(state.percent));
+        input.setSelectAllOnFocus(true);
+        layout.addView(input, LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+
+        AlertDialog dialog = new Dialog(activity).setTitle(label)
+                .setMessage(R.string.game_render_scale_warning)
+                .setView(layout)
+                .setNegativeButton(R.string.cancel, null)
+                .setNeutralButton(R.string.game_render_scale_standard, (d, which) ->
+                        applyRenderScale(activity, packageName, 0))
+                .setPositiveButton(R.string.ok, null)
+                .show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            int percent = Utils.strToInt(input.getText().toString().trim());
+            if (percent < GameRenderScale.MIN_PERCENT || percent > GameRenderScale.NATIVE_PERCENT) {
+                input.setError(getString(R.string.game_render_scale_percent));
+                return;
+            }
+            dialog.dismiss();
+            applyRenderScale(activity, packageName, percent);
+        });
+    }
+
+    private void applyRenderScale(Activity activity, String packageName, int percent) {
+        new AsyncTask<Void, Void, Boolean>() {
+            @Override
+            protected Boolean doInBackground(Void... unused) {
+                return percent == 0 ? GameRenderScale.useStandardMode(packageName)
+                        : GameRenderScale.apply(packageName, percent);
+            }
+
+            @Override
+            protected void onPostExecute(Boolean success) {
+                if (getActivity() == activity && !activity.isFinishing()) {
+                    Utils.toast(getString(success ? R.string.game_render_scale_applied
+                            : R.string.game_render_scale_failed), activity);
+                }
+            }
+        }.execute();
     }
 
     private void showT227RailInput(boolean vsram) {
