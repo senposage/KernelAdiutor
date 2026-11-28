@@ -12,3 +12,11 @@
   kernel DVFS handoff is `docs/DVFS_HANDOFF.md` in the T227U kernel tree.
 - Keep grabbag and Suez changes in their existing branches. Document kernel
   endpoint changes with the app's expectations and compatibility behavior.
+
+- Validate every code change through its normal entry point, including
+  affected callers, callees and competing writers. Record the checks.
+  For hardware controls, exercise the actual action on the target and
+  compare requested, effective and physical readback. Check whether
+  vendor firmware, PPM, thermal policy or hotplug takes over the setting
+  as relevant. Treat host-only builds as test candidates until hardware
+  behavior is verified.
