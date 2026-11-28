@@ -299,3 +299,26 @@ zero ZRAM I/O errors.
 - E:\KA-CPU.apk SHA-256
   f34436ed7078118d4c4711da8de99a7eef3e52ef15c07ab15c205d4a4f7f33c3.
   The two live controls will be checked with the new kernel on device.
+
+## Android per-app render scale in version code 274
+
+- Source cf35d1b. The Grabbag GPU page adds a launcher app picker and
+  reads Android Game Mode before enabling a percentage for the selected
+  app. Android must report custom mode for the package. Accepts 30–100%
+  in one-percent steps, with Native resolution at 100% and a separate
+  Standard mode action. It writes only the selected app, carries forward
+  any existing custom FPS override, and reads back the mode and scale.
+  The game must be restarted for the new buffer size to take effect.
+- The entry point is GPUFragment and the OS adapter is GameRenderScale.
+  The host fixture exercised the real adapter with valid and rejected
+  inputs, package validation, Standard mode, native and 83% scaling,
+  and preservation of a 30 FPS override. Offline Windows debug build
+  and the signing certificate comparison against KA 273 passed.
+- On SM-T227U build #60, the APK installed in place, the GPU page
+  displayed the app picker, and the app loaded the current Asphalt 85%
+  override. Applying 83% from KA was verified through Android Game
+  Mode and SurfaceFlinger after reopening Asphalt. The actual buffer
+  was 1112 x 664. Returned the game to its previous 85% and verified
+  the 1139 x 680 buffer. The scale was the only game setting changed.
+- Local artifact E:\KA-Scale.apk, SHA-256
+  21e423d93d09301569baeecf6639b2834347c9f32c0aa5460fc0aa8c2b791e5e.
