@@ -33,7 +33,9 @@ public final class SurfaceFlingerUpscaler {
         GSR1("gsr1", R.string.sf_upscaler_gsr1),
         FSR12("fsr12", R.string.sf_upscaler_fsr12),
         FSR4("fsr4", R.string.sf_upscaler_fsr4),
-        SHARPEN("sharpen", R.string.sf_upscaler_sharpen);
+        SHARPEN("sharpen", R.string.sf_upscaler_sharpen),
+        LANCZOS2("lanczos2", R.string.sf_upscaler_lanczos2),
+        CATMULL_ROM("catmullrom", R.string.sf_upscaler_catmullrom);
 
         private final String command;
         public final int label;
