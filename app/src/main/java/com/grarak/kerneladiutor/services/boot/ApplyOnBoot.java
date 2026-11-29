@@ -38,6 +38,7 @@ import com.grarak.kerneladiutor.fragments.ApplyOnBootFragment;
 import com.grarak.kerneladiutor.fragments.kernel.CPUHotplugFragment;
 import com.grarak.kerneladiutor.services.profile.Tile;
 import com.grarak.kerneladiutor.utils.AppSettings;
+import com.grarak.kerneladiutor.utils.Log;
 import com.grarak.kerneladiutor.utils.NotificationId;
 import com.grarak.kerneladiutor.utils.Utils;
 import com.grarak.kerneladiutor.utils.kernel.cpu.CPUFreq;
@@ -52,6 +53,9 @@ import com.grarak.kerneladiutor.utils.root.RootUtils;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Created by willi on 24.11.17.
@@ -60,7 +64,7 @@ import java.util.List;
 public class ApplyOnBoot {
 
     private static final String TAG = ApplyOnBoot.class.getSimpleName();
-    private static boolean sCancel;
+    private static final AtomicReference<CountDownLatch> sActiveApply = new AtomicReference<>();
 
     public interface ApplyOnBootListener {
         void onFinish();
@@ -150,144 +154,163 @@ public class ApplyOnBoot {
         }
 
         final Handler handler = new Handler();
+        final CountDownLatch canceled = new CountDownLatch(1);
+        if (!sActiveApply.compareAndSet(null, canceled)) {
+            return true;
+        }
 
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                sCancel = false;
-                for (int i = 0; i < seconds; i++) {
+        new Thread(() -> {
+            int result = R.string.apply_on_boot_canceled;
+            try {
+                for (int remaining = seconds; remaining > 0; remaining--) {
+                    if (canceled.getCount() == 0) {
+                        return;
+                    }
                     if (!hideNotification) {
-                        if (sCancel) {
-                            break;
-                        }
-                        builder.setContentText(service.getString(R.string.apply_on_boot_text, seconds - i));
-                        builder.setProgress(seconds, i, false);
+                        builder.setContentText(service.getString(R.string.apply_on_boot_text, remaining));
+                        builder.setProgress(seconds, seconds - remaining, false);
                         service.startForeground(NotificationId.APPLY_ON_BOOT, builder.build());
                     }
-                    try {
-                        Thread.sleep(1000);
-                    } catch (InterruptedException e) {
-                        e.printStackTrace();
-                    }
-                }
-                if (!hideNotification) {
-                    if (confirmationNotification) {
-                        builderComplete.setContentText(service.getString(sCancel ? R.string.apply_on_boot_canceled :
-                                R.string.apply_on_boot_complete));
-
-                        NotificationManager manager = (NotificationManager)
-                                service.getSystemService(Context.NOTIFICATION_SERVICE);
-                        manager.notify(NotificationId.APPLY_ON_BOOT_CONFIRMATION, builderComplete.build());
-                    }
-
-                    if (sCancel) {
-                        sCancel = false;
-                        listener.onFinish();
+                    if (canceled.await(1, TimeUnit.SECONDS)) {
                         return;
                     }
                 }
-                RootUtils.SU su = new RootUtils.SU(true, TAG);
-
-                if (initdEnabled) {
-                    RootUtils.mount(true, "/system", su);
-                    su.runCommand("for i in `ls /system/etc/init.d`;do chmod 755 $i;done");
-                    su.runCommand("[ -d /system/etc/init.d ] && run-parts /system/etc/init.d");
-                    RootUtils.mount(false, "/system", su);
+                if (canceled.getCount() == 0) {
+                    return;
                 }
 
-                List<String> commands = new ArrayList<>();
-                for (Settings.SettingsItem item : settings.getAllSettings()) {
-                    String category = item.getCategory();
-                    String setting = item.getSetting();
-                    String id = item.getId();
-                    CPUFreq.ApplyCpu applyCpu;
-                    if (mCategoryEnabled.get(category)) {
-                        /* Old generic CPU entries may contain a per-core
-                         * policy action.  On suez that helper toggles CPU
-                         * online state while restoring a value, which is not
-                         * safe with MTK HPS.  New suez entries are direct
-                         * per-cluster settings and do not use this format. */
-                        if (SuezDVFS.supported() && category.equals(ApplyOnBootFragment.CPU)
-                                && setting.startsWith("#")) {
+                RootUtils.SU su = new RootUtils.SU(true, TAG);
+                try {
+                    if (initdEnabled && canceled.getCount() != 0) {
+                        RootUtils.mount(true, "/system", su);
+                        try {
+                            if (canceled.getCount() != 0) {
+                                su.runCommand("for i in $(ls /system/etc/init.d);do chmod 755 $i;done");
+                            }
+                            if (canceled.getCount() != 0) {
+                                su.runCommand("[ -d /system/etc/init.d ] && run-parts /system/etc/init.d");
+                            }
+                        } finally {
+                            RootUtils.mount(false, "/system", su);
+                        }
+                    }
+
+                    List<String> commands = new ArrayList<>();
+                    boolean suez = SuezDVFS.supported();
+                    for (Settings.SettingsItem item : settings.getAllSettings()) {
+                        if (canceled.getCount() == 0) {
+                            return;
+                        }
+                        String category = item.getCategory();
+                        if (!Boolean.TRUE.equals(mCategoryEnabled.get(category))) {
                             continue;
                         }
-                        if (category.equals(ApplyOnBootFragment.CPU)
-                                && id.contains("%d")
-                                && setting.startsWith("#")
-                                && ((applyCpu =
+                        String setting = item.getSetting();
+                        boolean legacyCpu = category.equals(ApplyOnBootFragment.CPU)
+                                && setting.startsWith("#");
+                        // Legacy per-core helpers toggle CPU online state, which conflicts with HPS.
+                        if (suez && legacyCpu) {
+                            continue;
+                        }
+                        CPUFreq.ApplyCpu applyCpu;
+                        if (legacyCpu && item.getId().contains("%d") && ((applyCpu =
                                 new CPUFreq.ApplyCpu(setting.substring(1))).toString() != null)) {
-                            synchronized (this) {
-                                commands.addAll(getApplyCpu(applyCpu, su, service));
-                            }
+                            commands.addAll(getApplyCpu(applyCpu, su, service));
                         } else {
                             commands.add(setting);
                         }
                     }
-                }
 
-                if (script) {
-                    StringBuilder s = new StringBuilder("#!/system/bin/sh\n\n");
-                    for (String command : commands) {
-                        s.append(command).append("\n");
+                    boolean verified = !suez ||
+                            SuezBootCommands.applyVoltages(commands, mProfiles, canceled, su::runCommand);
+                    if (canceled.getCount() == 0) {
+                        return;
                     }
-                    RootFile file = new RootFile("/data/local/tmp/kerneladiutortmp.sh", su);
-                    file.mkdir();
-                    file.write(s.toString(), false);
-                    file.execute();
-                } else {
-                    for (String command : commands) {
-                        synchronized (this) {
-                            su.runCommand(command);
+                    if (!verified) {
+                        Log.e(TAG, "Suez voltage verification failed. Skipping saved frequency limits.");
+                    }
+
+                    // Dispatch Suez settings individually so Cancel also stops queued clock writes.
+                    boolean runAsScript = script && !suez;
+                    runCommands(commands, runAsScript, su, canceled);
+                    for (String customScript : mCustomControls.keySet()) {
+                        if (canceled.getCount() == 0) {
+                            return;
                         }
+                        runScript(customScript, su, canceled, mCustomControls.get(customScript));
                     }
-                }
-                for (String script : mCustomControls.keySet()) {
-                    RootFile file = new RootFile("/data/local/tmp/kerneladiutortmp.sh", su);
-                    file.mkdir();
-                    file.write(script, false);
-                    file.execute(mCustomControls.get(script));
-                }
 
-                List<String> profileCommands = new ArrayList<>();
-                for (String command : mProfiles) {
-                    CPUFreq.ApplyCpu applyCpu;
-                    if (command.startsWith("#")
-                            && ((applyCpu =
-                            new CPUFreq.ApplyCpu(command.substring(1))).toString() != null)) {
-                        synchronized (this) {
+                    List<String> profileCommands = new ArrayList<>();
+                    for (String command : mProfiles) {
+                        if (canceled.getCount() == 0) {
+                            return;
+                        }
+                        CPUFreq.ApplyCpu applyCpu;
+                        if (verified && command.startsWith("#") && ((applyCpu =
+                                new CPUFreq.ApplyCpu(command.substring(1))).toString() != null)) {
                             profileCommands.addAll(getApplyCpu(applyCpu, su, service));
                         }
+                        profileCommands.add(command);
                     }
-                    profileCommands.add(command);
-                }
 
-                if (script) {
-                    StringBuilder s = new StringBuilder("#!/system/bin/sh\n\n");
-                    for (String command : profileCommands) {
-                        s.append(command).append("\n");
+                    runCommands(profileCommands, runAsScript, su, canceled);
+                    if (canceled.getCount() != 0) {
+                        result = verified ? R.string.apply_on_boot_complete
+                                : R.string.apply_on_boot_voltage_failed;
                     }
-                    RootFile file = new RootFile("/data/local/tmp/kerneladiutortmp.sh", su);
-                    file.mkdir();
-                    file.write(s.toString(), false);
-                    file.execute();
-                } else {
-                    for (String command : profileCommands) {
-                        synchronized (this) {
-                            su.runCommand(command);
-                        }
-                    }
+                } finally {
+                    su.close();
                 }
-
-                su.close();
-
-                if (toast) {
-                    handler.post(() -> Utils.toast(R.string.apply_on_boot_complete, service));
+            } catch (InterruptedException e) {
+                canceled.countDown();
+                Thread.currentThread().interrupt();
+            } finally {
+                int message = canceled.getCount() == 0 ? R.string.apply_on_boot_canceled : result;
+                if (!hideNotification && confirmationNotification) {
+                    builderComplete.setContentText(service.getString(message));
+                    NotificationManager manager = (NotificationManager)
+                            service.getSystemService(Context.NOTIFICATION_SERVICE);
+                    manager.notify(NotificationId.APPLY_ON_BOOT_CONFIRMATION, builderComplete.build());
                 }
-
+                if (toast && message != R.string.apply_on_boot_canceled) {
+                    handler.post(() -> Utils.toast(message, service));
+                }
                 listener.onFinish();
+                sActiveApply.compareAndSet(canceled, null);
             }
         }).start();
         return true;
+    }
+
+    private static void runCommands(List<String> commands, boolean script, RootUtils.SU su,
+                                    CountDownLatch canceled) {
+        if (script) {
+            StringBuilder contents = new StringBuilder("#!/system/bin/sh\n\n");
+            for (String command : commands) {
+                contents.append(command).append("\n");
+            }
+            runScript(contents.toString(), su, canceled);
+            return;
+        }
+        for (String command : commands) {
+            if (canceled.getCount() == 0) {
+                return;
+            }
+            su.runCommand(command);
+        }
+    }
+
+    private static void runScript(String contents, RootUtils.SU su, CountDownLatch canceled,
+                                  String... arguments) {
+        if (canceled.getCount() == 0) {
+            return;
+        }
+        RootFile file = new RootFile("/data/local/tmp/kerneladiutortmp.sh", su);
+        file.mkdir();
+        file.write(contents, false);
+        if (canceled.getCount() != 0) {
+            file.execute(arguments);
+        }
     }
 
     public static List<String> getApplyCpu(CPUFreq.ApplyCpu applyCpu, RootUtils.SU su) {
@@ -360,7 +383,10 @@ public class ApplyOnBoot {
 
         @Override
         public void onReceive(Context context, Intent intent) {
-            sCancel = true;
+            CountDownLatch canceled = sActiveApply.get();
+            if (canceled != null) {
+                canceled.countDown();
+            }
         }
 
     }
