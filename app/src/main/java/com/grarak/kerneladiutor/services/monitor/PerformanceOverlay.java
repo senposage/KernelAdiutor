@@ -132,8 +132,7 @@ public final class PerformanceOverlay extends Service {
             nextScalerRead = now + 3000;
         }
         String scalerLine = scaler == null ? "" : "\n" + getString(R.string.performance_overlay_scaler,
-                getString(scaler == SurfaceFlingerUpscaler.Mode.GSR1
-                        ? R.string.sf_upscaler_gsr1 : R.string.sf_upscaler_off));
+                getString(scaler.label));
         String result = top + scalerLine + "\n" + getString(R.string.performance_overlay_big,
                 formatted(current.bigMHz), formatted(current.cpuLoad(previous, true)))
                 + "\n" + getString(R.string.performance_overlay_little,

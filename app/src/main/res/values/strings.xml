@@ -949,6 +949,10 @@
     <string name="sf_upscaler_live">Choose the system-wide composition mode for eligible layers</string>
     <string name="sf_upscaler_off">Off</string>
     <string name="sf_upscaler_gsr1">GSR1</string>
+    <string name="sf_upscaler_bilinear">GPU bilinear</string>
+    <string name="sf_upscaler_fsr12">Mobile FSR (12 taps)</string>
+    <string name="sf_upscaler_fsr4">Mobile FSR (4 taps)</string>
+    <string name="sf_upscaler_sharpen">Sharpen only</string>
     <string name="sf_upscaler_unavailable">GrabBag upscaler unavailable</string>
     <string name="performance_overlay">Performance overlay</string>
     <string name="performance_overlay_summary">Toggle FPS, frame time, CPU, GPU and memory stats over the foreground app</string>

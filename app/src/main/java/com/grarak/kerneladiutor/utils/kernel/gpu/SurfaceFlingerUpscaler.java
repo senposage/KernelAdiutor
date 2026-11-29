@@ -1,13 +1,17 @@
 package com.grarak.kerneladiutor.utils.kernel.gpu;
 
+import com.grarak.kerneladiutor.R;
 import com.grarak.kerneladiutor.utils.root.RootUtils;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class SurfaceFlingerUpscaler {
     private static final String CONTROL = "dumpsys -t 2 SurfaceFlinger --grabbag-upscaler ";
-    private static final Pattern STATUS = Pattern.compile("^mode=(off|gsr1) supported=1$");
+    private static final Pattern STATUS = Pattern.compile("^mode=([a-z0-9]+) supported=1$");
     private static final Pattern DISPLAY = Pattern.compile("(?m)^Display \\d+ \\((physical|virtual),");
     private static final Pattern LAYER = Pattern.compile("(?m)^\\s*- Output Layer [^\\n]*");
     private static final Pattern GEOMETRY = Pattern.compile(
@@ -16,13 +20,30 @@ public final class SurfaceFlingerUpscaler {
                     + " bufferTransform=[^\\n]*? \\((\\d+)\\)");
     private static final Pattern COMPOSITION = Pattern.compile("\\bhwc: layer=\\S+ composition=([A-Z_]+)");
 
+    private static final Pattern CAPABILITIES = Pattern.compile("^modes=([a-z0-9,]+)$");
+    private static final Pattern LAYER_MODE = Pattern.compile("\\bupscaler=([a-z0-9]+)");
+
     public enum Mode {
-        OFF("off"), GSR1("gsr1");
+        OFF("off", R.string.sf_upscaler_off),
+        BILINEAR("bilinear", R.string.sf_upscaler_bilinear),
+        GSR1("gsr1", R.string.sf_upscaler_gsr1),
+        FSR12("fsr12", R.string.sf_upscaler_fsr12),
+        FSR4("fsr4", R.string.sf_upscaler_fsr4),
+        SHARPEN("sharpen", R.string.sf_upscaler_sharpen);
 
         private final String command;
+        public final int label;
 
-        Mode(String command) {
+        Mode(String command, int label) {
             this.command = command;
+            this.label = label;
+        }
+
+        private static Mode parse(String name) {
+            for (Mode mode : values()) {
+                if (mode.command.equals(name)) return mode;
+            }
+            return null;
         }
     }
 
@@ -32,16 +53,16 @@ public final class SurfaceFlingerUpscaler {
         public final int displayWidth;
         public final int displayHeight;
         public final String composition;
-        public final boolean gsr1;
+        public final Mode mode;
 
         private LayerSample(int sourceWidth, int sourceHeight, int displayWidth, int displayHeight,
-                            String composition, boolean gsr1) {
+                            String composition, Mode mode) {
             this.sourceWidth = sourceWidth;
             this.sourceHeight = sourceHeight;
             this.displayWidth = displayWidth;
             this.displayHeight = displayHeight;
             this.composition = composition;
-            this.gsr1 = gsr1;
+            this.mode = mode;
         }
     }
 
@@ -52,7 +73,22 @@ public final class SurfaceFlingerUpscaler {
         String output = RootUtils.runCommand(CONTROL + "status");
         Matcher status = STATUS.matcher(output == null ? "" : output.trim());
         if (!status.matches()) return null;
-        return "gsr1".equals(status.group(1)) ? Mode.GSR1 : Mode.OFF;
+        return Mode.parse(status.group(1));
+    }
+
+    public static List<Mode> readModes() {
+        String output = RootUtils.runCommand(CONTROL + "modes");
+        Matcher capabilities = CAPABILITIES.matcher(output == null ? "" : output.trim());
+        if (!capabilities.matches()) {
+            // On 0.3-test the verified GSR1 selector predates the modes command.
+            return Arrays.asList(Mode.OFF, Mode.GSR1);
+        }
+        List<Mode> modes = new ArrayList<>();
+        for (String name : capabilities.group(1).split(",")) {
+            Mode mode = Mode.parse(name);
+            if (mode != null && !modes.contains(mode)) modes.add(mode);
+        }
+        return modes;
     }
 
     public static Mode setMode(Mode mode) {
@@ -78,6 +114,7 @@ public final class SurfaceFlingerUpscaler {
         Matcher layer = LAYER.matcher(dump).region(start, end);
         Matcher geometry = GEOMETRY.matcher(dump);
         Matcher composition = COMPOSITION.matcher(dump);
+        Matcher filter = LAYER_MODE.matcher(dump);
         String surface = "(SurfaceView[" + packageName + "/";
         LayerSample largest = null;
         if (!layer.find()) return null;
@@ -102,9 +139,13 @@ public final class SurfaceFlingerUpscaler {
             if (largest != null && (long) displayWidth * displayHeight
                     <= (long) largest.displayWidth * largest.displayHeight) continue;
             String type = composition.group(1);
+            Mode mode = "true".equals(geometry.group(1)) ? Mode.GSR1 : Mode.OFF;
+            if (filter.region(body, next).find()) {
+                mode = Mode.parse(filter.group(1));
+            }
             largest = new LayerSample(width, height, swapped ? displayHeight : displayWidth,
                     swapped ? displayWidth : displayHeight, type,
-                    "CLIENT".equals(type) && "true".equals(geometry.group(1)));
+                    "CLIENT".equals(type) ? mode : Mode.OFF);
         } while (more);
         return largest;
     }

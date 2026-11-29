@@ -245,23 +245,26 @@ public class GPUFragment extends RecyclerViewFragment {
     private void chooseUpscaler(DescriptionView row) {
         Activity activity = getActivity();
         if (activity == null) return;
-        new AsyncTask<Void, Void, SurfaceFlingerUpscaler.Mode>() {
+        new AsyncTask<Void, Void, List<SurfaceFlingerUpscaler.Mode>>() {
+            private SurfaceFlingerUpscaler.Mode active;
+
             @Override
-            protected SurfaceFlingerUpscaler.Mode doInBackground(Void... unused) {
-                return SurfaceFlingerUpscaler.readMode();
+            protected List<SurfaceFlingerUpscaler.Mode> doInBackground(Void... unused) {
+                active = SurfaceFlingerUpscaler.readMode();
+                return active == null ? Collections.emptyList() : SurfaceFlingerUpscaler.readModes();
             }
 
             @Override
-            protected void onPostExecute(SurfaceFlingerUpscaler.Mode mode) {
+            protected void onPostExecute(List<SurfaceFlingerUpscaler.Mode> modes) {
                 if (getActivity() != activity || activity.isFinishing()) return;
-                updateUpscalerRow(row, mode);
-                if (mode == null) return;
-                SurfaceFlingerUpscaler.Mode[] modes = SurfaceFlingerUpscaler.Mode.values();
-                String[] names = {getString(R.string.sf_upscaler_off), getString(R.string.sf_upscaler_gsr1)};
+                updateUpscalerRow(row, active);
+                if (modes.isEmpty()) return;
+                String[] names = new String[modes.size()];
+                for (int i = 0; i < modes.size(); i++) names[i] = getString(modes.get(i).label);
                 new Dialog(activity).setTitle(R.string.sf_upscaler)
-                        .setSingleChoiceItems(names, mode.ordinal(), (dialog, which) -> {
+                        .setSingleChoiceItems(names, modes.indexOf(active), (dialog, which) -> {
                             dialog.dismiss();
-                            applyUpscaler(activity, row, modes[which]);
+                            applyUpscaler(activity, row, modes.get(which));
                         })
                         .setNegativeButton(R.string.cancel, null)
                         .show();
@@ -286,9 +289,7 @@ public class GPUFragment extends RecyclerViewFragment {
     }
 
     private void updateUpscalerRow(DescriptionView row, SurfaceFlingerUpscaler.Mode mode) {
-        row.setSummary(getString(mode == null ? R.string.sf_upscaler_unavailable
-                : mode == SurfaceFlingerUpscaler.Mode.GSR1 ? R.string.sf_upscaler_gsr1
-                : R.string.sf_upscaler_off));
+        row.setSummary(getString(mode == null ? R.string.sf_upscaler_unavailable : mode.label));
     }
 
     private void chooseRenderScaleApp() {
@@ -429,7 +430,8 @@ public class GPUFragment extends RecyclerViewFragment {
                     Utils.toast(R.string.game_render_scale_no_sample, context);
                     return;
                 }
-                String composition = sample.gsr1 ? context.getString(R.string.sf_upscaler_gsr1)
+                String composition = sample.mode != null && sample.mode != SurfaceFlingerUpscaler.Mode.OFF
+                        ? context.getString(sample.mode.label)
                         : "DEVICE".equals(sample.composition)
                         ? context.getString(R.string.sf_composition_hardware) : sample.composition;
                 String result = context.getString(R.string.game_render_scale_sample, sample.sourceWidth,
