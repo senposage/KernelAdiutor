@@ -433,7 +433,7 @@ zero ZRAM I/O errors.
 
 ## Additional scaler selections in version code 279
 
-- Source `385df97f9da48e5967b2bf3b5e717d127c3c814`. Adds Lanczos-2
+- Source `385df97f9da48e5967b2bf8c256e3e52dd917817`. Adds Lanczos-2
   and Catmull-Rom to the dynamic picker, overlay, verified layer
   readback, and existing saved-mode handling. They become available
   when the compositor advertises them.
