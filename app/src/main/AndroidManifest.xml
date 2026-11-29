@@ -10,6 +10,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.USE_FINGERPRINT" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="cyanogenmod.permission.PUBLISH_CUSTOM_TILE" />
 
     <uses-feature
@@ -88,6 +89,7 @@
         <receiver android:name=".services.boot.ApplyOnBoot$CancelReceiver" />
 
         <service android:name=".services.monitor.Monitor" />
+        <service android:name=".services.monitor.PerformanceOverlay" android:exported="false" />
         <service android:name=".services.ZramTrainingService" android:exported="false" />
         <receiver android:name=".services.monitor.Monitor$DisableReceiver" />
 

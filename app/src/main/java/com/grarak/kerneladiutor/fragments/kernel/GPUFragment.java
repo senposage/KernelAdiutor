@@ -20,12 +20,18 @@
 package com.grarak.kerneladiutor.fragments.kernel;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.net.Uri;
 import android.os.AsyncTask;
 import android.os.Build;
+import android.os.SystemClock;
+import android.preference.PreferenceManager;
+import android.provider.Settings;
 import android.support.v7.widget.AppCompatEditText;
 import android.text.Editable;
 import android.text.InputType;
@@ -38,12 +44,14 @@ import com.grarak.kerneladiutor.R;
 import com.grarak.kerneladiutor.fragments.ApplyOnBootFragment;
 import com.grarak.kerneladiutor.fragments.BaseFragment;
 import com.grarak.kerneladiutor.fragments.recyclerview.RecyclerViewFragment;
+import com.grarak.kerneladiutor.services.monitor.PerformanceOverlay;
 import com.grarak.kerneladiutor.utils.AppSettings;
 import com.grarak.kerneladiutor.utils.Utils;
 import com.grarak.kerneladiutor.utils.kernel.gpu.AdrenoIdler;
 import com.grarak.kerneladiutor.utils.kernel.gpu.GPUFreq;
 import com.grarak.kerneladiutor.utils.kernel.gpu.GameRenderScale;
 import com.grarak.kerneladiutor.utils.kernel.gpu.SimpleGPU;
+import com.grarak.kerneladiutor.utils.kernel.gpu.SurfaceFlingerUpscaler;
 import com.grarak.kerneladiutor.utils.kernel.gpu.SuezGPU;
 import com.grarak.kerneladiutor.utils.kernel.gpu.T227GPU;
 import com.grarak.kerneladiutor.views.dialog.Dialog;
@@ -180,12 +188,107 @@ public class GPUFragment extends RecyclerViewFragment {
         }
         items.add(card);
         if (Build.VERSION.SDK_INT >= 34) {
+            CardView display = new CardView();
+            display.setTitle(getString(R.string.display_scaling));
+
+            DescriptionView upscaler = new DescriptionView();
+            upscaler.setTitle(getString(R.string.sf_upscaler));
+            upscaler.setSummary(getString(R.string.sf_upscaler_live));
+            upscaler.setOnItemClickListener(item -> chooseUpscaler(upscaler));
+            display.addItem(upscaler);
+
             DescriptionView scale = new DescriptionView();
             scale.setTitle(getString(R.string.game_render_scale));
             scale.setSummary(getString(R.string.game_render_scale_summary));
             scale.setOnItemClickListener(item -> chooseRenderScaleApp());
-            items.add(scale);
+            display.addItem(scale);
+            DescriptionView overlay = new DescriptionView();
+            overlay.setTitle(getString(R.string.performance_overlay));
+            overlay.setSummary(getString(R.string.performance_overlay_summary));
+            overlay.setOnItemClickListener(item -> togglePerformanceOverlay());
+            display.addItem(overlay);
+            items.add(display);
         }
+    }
+
+    private static final int REQUEST_PERFORMANCE_OVERLAY = 603;
+
+    private void togglePerformanceOverlay() {
+        Activity activity = getActivity();
+        if (activity == null) return;
+        Intent service = new Intent(activity, PerformanceOverlay.class);
+        if (PerformanceOverlay.isRunning()) {
+            activity.stopService(service);
+        } else if (Settings.canDrawOverlays(activity)) {
+            Utils.startService(activity, service);
+        } else {
+            try {
+                startActivityForResult(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.fromParts("package", activity.getPackageName(), null)),
+                        REQUEST_PERFORMANCE_OVERLAY);
+            } catch (ActivityNotFoundException e) {
+                Utils.toast(R.string.performance_overlay_permission, activity);
+            }
+        }
+    }
+
+    @Override
+    public void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        Activity activity = getActivity();
+        if (requestCode == REQUEST_PERFORMANCE_OVERLAY && activity != null
+                && Settings.canDrawOverlays(activity) && !PerformanceOverlay.isRunning()) {
+            Utils.startService(activity, new Intent(activity, PerformanceOverlay.class));
+        }
+    }
+
+    private void chooseUpscaler(DescriptionView row) {
+        Activity activity = getActivity();
+        if (activity == null) return;
+        new AsyncTask<Void, Void, SurfaceFlingerUpscaler.Mode>() {
+            @Override
+            protected SurfaceFlingerUpscaler.Mode doInBackground(Void... unused) {
+                return SurfaceFlingerUpscaler.readMode();
+            }
+
+            @Override
+            protected void onPostExecute(SurfaceFlingerUpscaler.Mode mode) {
+                if (getActivity() != activity || activity.isFinishing()) return;
+                updateUpscalerRow(row, mode);
+                if (mode == null) return;
+                SurfaceFlingerUpscaler.Mode[] modes = SurfaceFlingerUpscaler.Mode.values();
+                String[] names = {getString(R.string.sf_upscaler_off), getString(R.string.sf_upscaler_gsr1)};
+                new Dialog(activity).setTitle(R.string.sf_upscaler)
+                        .setSingleChoiceItems(names, mode.ordinal(), (dialog, which) -> {
+                            dialog.dismiss();
+                            applyUpscaler(activity, row, modes[which]);
+                        })
+                        .setNegativeButton(R.string.cancel, null)
+                        .show();
+            }
+        }.execute();
+    }
+
+    private void applyUpscaler(Activity activity, DescriptionView row, SurfaceFlingerUpscaler.Mode mode) {
+        new AsyncTask<Void, Void, SurfaceFlingerUpscaler.Mode>() {
+            @Override
+            protected SurfaceFlingerUpscaler.Mode doInBackground(Void... unused) {
+                return SurfaceFlingerUpscaler.setMode(mode);
+            }
+
+            @Override
+            protected void onPostExecute(SurfaceFlingerUpscaler.Mode actual) {
+                if (getActivity() != activity || activity.isFinishing()) return;
+                updateUpscalerRow(row, actual);
+                if (actual != mode) Utils.toast(R.string.sf_upscaler_failed, activity);
+            }
+        }.execute();
+    }
+
+    private void updateUpscalerRow(DescriptionView row, SurfaceFlingerUpscaler.Mode mode) {
+        row.setSummary(getString(mode == null ? R.string.sf_upscaler_unavailable
+                : mode == SurfaceFlingerUpscaler.Mode.GSR1 ? R.string.sf_upscaler_gsr1
+                : R.string.sf_upscaler_off));
     }
 
     private void chooseRenderScaleApp() {
@@ -234,22 +337,34 @@ public class GPUFragment extends RecyclerViewFragment {
     private void showRenderScaleInput(Activity activity, String packageName, CharSequence label,
                                       GameRenderScale.State state) {
         LinearLayout layout = new LinearLayout(activity);
+        layout.setOrientation(LinearLayout.VERTICAL);
         int padding = getResources().getDimensionPixelSize(R.dimen.dialog_padding);
         layout.setPadding(padding, 0, padding, 0);
         AppCompatEditText input = new AppCompatEditText(activity);
         input.setInputType(InputType.TYPE_CLASS_NUMBER);
         input.setHint(R.string.game_render_scale_percent);
-        if (state.customMode) input.setText(Integer.toString(state.percent));
+        input.setText(Integer.toString(state.percent));
         input.setSelectAllOnFocus(true);
         layout.addView(input, LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
 
+        String lastSample = PreferenceManager.getDefaultSharedPreferences(activity)
+                .getString("render_sample_" + packageName, null);
+        String status = getString(R.string.game_render_scale_status, state.mode, state.percent);
+        if (lastSample != null) {
+            status += "\n" + getString(R.string.game_render_scale_last_sample, lastSample);
+        }
+        CheckBox relaunch = new CheckBox(activity);
+        relaunch.setText(R.string.game_render_scale_relaunch);
+        relaunch.setChecked(true);
+        layout.addView(relaunch);
+
         AlertDialog dialog = new Dialog(activity).setTitle(label)
-                .setMessage(R.string.game_render_scale_warning)
+                .setMessage(status + "\n\n" + getString(R.string.game_render_scale_warning))
                 .setView(layout)
                 .setNegativeButton(R.string.cancel, null)
                 .setNeutralButton(R.string.game_render_scale_standard, (d, which) ->
-                        applyRenderScale(activity, packageName, 0))
+                        applyRenderScale(activity, packageName, 0, relaunch.isChecked()))
                 .setPositiveButton(R.string.ok, null)
                 .show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
@@ -259,26 +374,71 @@ public class GPUFragment extends RecyclerViewFragment {
                 return;
             }
             dialog.dismiss();
-            applyRenderScale(activity, packageName, percent);
+            applyRenderScale(activity, packageName, percent, relaunch.isChecked());
         });
     }
 
-    private void applyRenderScale(Activity activity, String packageName, int percent) {
-        new AsyncTask<Void, Void, Boolean>() {
+    private void applyRenderScale(Activity activity, String packageName, int percent, boolean relaunch) {
+        Intent launch = relaunch ? activity.getPackageManager().getLaunchIntentForPackage(packageName) : null;
+        new AsyncTask<Void, Void, Integer>() {
             @Override
-            protected Boolean doInBackground(Void... unused) {
-                return percent == 0 ? GameRenderScale.useStandardMode(packageName)
+            protected Integer doInBackground(Void... unused) {
+                boolean applied = percent == 0 ? GameRenderScale.useStandardMode(packageName)
                         : GameRenderScale.apply(packageName, percent);
+                if (!applied) return R.string.game_render_scale_failed;
+                if (!relaunch) return R.string.game_render_scale_applied;
+                if (launch == null || !GameRenderScale.stopForRelaunch(packageName)) {
+                    return R.string.game_render_scale_launch_failed;
+                }
+                return 0;
             }
 
             @Override
-            protected void onPostExecute(Boolean success) {
-                if (getActivity() == activity && !activity.isFinishing()) {
-                    Utils.toast(getString(success ? R.string.game_render_scale_applied
-                            : R.string.game_render_scale_failed), activity);
+            protected void onPostExecute(Integer message) {
+                if (getActivity() != activity || activity.isFinishing()) return;
+                if (message != 0) {
+                    Utils.toast(message, activity);
+                    return;
+                }
+                try {
+                    activity.startActivity(launch);
+                    measureRenderScale(activity.getApplicationContext(), packageName);
+                } catch (ActivityNotFoundException | SecurityException e) {
+                    Utils.toast(R.string.game_render_scale_launch_failed, activity);
                 }
             }
         }.execute();
+    }
+
+    private void measureRenderScale(Context context, String packageName) {
+        new AsyncTask<Void, Void, SurfaceFlingerUpscaler.LayerSample>() {
+            @Override
+            protected SurfaceFlingerUpscaler.LayerSample doInBackground(Void... unused) {
+                long deadline = SystemClock.elapsedRealtime() + 15000;
+                do {
+                    SystemClock.sleep(1000);
+                    SurfaceFlingerUpscaler.LayerSample sample = SurfaceFlingerUpscaler.readLayer(packageName);
+                    if (sample != null) return sample;
+                } while (SystemClock.elapsedRealtime() < deadline);
+                return null;
+            }
+
+            @Override
+            protected void onPostExecute(SurfaceFlingerUpscaler.LayerSample sample) {
+                if (sample == null) {
+                    Utils.toast(R.string.game_render_scale_no_sample, context);
+                    return;
+                }
+                String composition = sample.gsr1 ? context.getString(R.string.sf_upscaler_gsr1)
+                        : "DEVICE".equals(sample.composition)
+                        ? context.getString(R.string.sf_composition_hardware) : sample.composition;
+                String result = context.getString(R.string.game_render_scale_sample, sample.sourceWidth,
+                        sample.sourceHeight, sample.displayWidth, sample.displayHeight, composition);
+                PreferenceManager.getDefaultSharedPreferences(context).edit()
+                        .putString("render_sample_" + packageName, result).apply();
+                Utils.toast(result, context);
+            }
+        }.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR);
     }
 
     private void showT227RailInput(boolean vsram) {

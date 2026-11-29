@@ -16,12 +16,14 @@ public final class GameRenderScale {
             "\\b4=\\[Game Mode:4,Scaling:([+-]?[0-9.]+),[^\\]]*?\\bFps:([0-9]*)(?:,|\\])");
 
     public static final class State {
+        public final String mode;
         public final boolean customMode;
         public final int percent;
         private final String fps;
 
-        private State(boolean customMode, int percent, String fps) {
-            this.customMode = customMode;
+        private State(String mode, int percent, String fps) {
+            this.mode = mode;
+            this.customMode = "custom".equals(mode);
             this.percent = percent;
             this.fps = fps;
         }
@@ -44,10 +46,10 @@ public final class GameRenderScale {
         if (!custom.find()) {
             // Refuse writes when the device reports a custom config we cannot read safely.
             if (configs.contains("4=[Game Mode:4")) return null;
-            return new State("custom".equals(mode.group(1)), NATIVE_PERCENT, "");
+            return new State(mode.group(1), NATIVE_PERCENT, "");
         }
         int percent = Math.round(Float.parseFloat(custom.group(1)) * 100);
-        return new State("custom".equals(mode.group(1)),
+        return new State(mode.group(1),
                 percent > 0 ? percent : NATIVE_PERCENT, custom.group(2));
     }
 
@@ -62,6 +64,12 @@ public final class GameRenderScale {
         State after = read(packageName);
         return after != null && after.customMode && after.percent == percent
                 && before.fps.equals(after.fps);
+    }
+
+    public static boolean stopForRelaunch(String packageName) {
+        if (!PACKAGE.matcher(packageName).matches()) return false;
+        return "stopped".equals(RootUtils.runCommand(
+                "am force-stop --user current " + packageName + " && echo stopped"));
     }
 
     public static boolean useStandardMode(String packageName) {
