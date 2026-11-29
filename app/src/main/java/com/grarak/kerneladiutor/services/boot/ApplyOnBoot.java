@@ -49,6 +49,8 @@ import com.grarak.kerneladiutor.utils.kernel.gpu.T227GPU;
 import com.grarak.kerneladiutor.utils.kernel.vm.ZRAM;
 import com.grarak.kerneladiutor.utils.kernel.cpuhotplug.CoreCtl;
 import com.grarak.kerneladiutor.utils.kernel.cpuhotplug.MPDecision;
+import com.grarak.kerneladiutor.utils.kernel.gpu.GameRenderScale;
+import com.grarak.kerneladiutor.utils.kernel.gpu.SurfaceFlingerUpscaler;
 import com.grarak.kerneladiutor.utils.root.Control;
 import com.grarak.kerneladiutor.utils.root.RootFile;
 import com.grarak.kerneladiutor.utils.root.RootUtils;
@@ -90,8 +92,9 @@ public class ApplyOnBoot {
 
         for (Settings.SettingsItem item : settings.getAllSettings()) {
             if (!mCategoryEnabled.containsKey(item.getCategory())) {
-                boolean categoryEnabled = AppSettings.getBoolean(
-                        item.getCategory(), false, service);
+                boolean categoryEnabled = GameRenderScale.BOOT_CATEGORY.equals(item.getCategory())
+                        ? Build.VERSION.SDK_INT >= 34
+                        : AppSettings.getBoolean(item.getCategory(), false, service);
                 mCategoryEnabled.put(item.getCategory(), categoryEnabled);
                 if (!enabled && categoryEnabled) {
                     enabled = true;
@@ -228,6 +231,13 @@ public class ApplyOnBoot {
                     String id = item.getId();
                     CPUFreq.ApplyCpu applyCpu;
                     if (Boolean.TRUE.equals(mCategoryEnabled.get(category))) {
+                        if (GameRenderScale.BOOT_CATEGORY.equals(category)) {
+                            boolean restored = SurfaceFlingerUpscaler.BOOT_SETTING.equals(id)
+                                    ? SurfaceFlingerUpscaler.restore(setting, su)
+                                    : GameRenderScale.restore(id, setting, su);
+                            if (!restored) Log.e(TAG, "Could not verify display setting " + id);
+                            continue;
+                        }
                         if (ApplyOnBootFragment.GPU.equals(category)
                                 && (T227GPU.RAILS_SETTING.equals(id)
                                 || (sharedVcore && T227GPU.isLegacyPerBinVoltageSetting(id))

@@ -1,6 +1,9 @@
 package com.grarak.kerneladiutor.utils.kernel.gpu;
 
+import android.content.Context;
+
 import com.grarak.kerneladiutor.R;
+import com.grarak.kerneladiutor.utils.root.Control;
 import com.grarak.kerneladiutor.utils.root.RootUtils;
 
 import java.util.ArrayList;
@@ -10,6 +13,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class SurfaceFlingerUpscaler {
+    public static final String BOOT_SETTING = "sf_upscaler_mode";
     private static final String CONTROL = "dumpsys -t 2 SurfaceFlinger --grabbag-upscaler ";
     private static final Pattern STATUS = Pattern.compile("^mode=([a-z0-9]+) supported=1$");
     private static final Pattern DISPLAY = Pattern.compile("(?m)^Display \\d+ \\((physical|virtual),");
@@ -70,7 +74,11 @@ public final class SurfaceFlingerUpscaler {
     }
 
     public static Mode readMode() {
-        String output = RootUtils.runCommand(CONTROL + "status");
+        return readMode(RootUtils.getSU());
+    }
+
+    private static Mode readMode(RootUtils.SU su) {
+        String output = su.runCommand(CONTROL + "status");
         Matcher status = STATUS.matcher(output == null ? "" : output.trim());
         if (!status.matches()) return null;
         return Mode.parse(status.group(1));
@@ -92,8 +100,22 @@ public final class SurfaceFlingerUpscaler {
     }
 
     public static Mode setMode(Mode mode) {
-        RootUtils.runCommand(CONTROL + mode.command);
-        return readMode();
+        return setMode(mode, RootUtils.getSU());
+    }
+
+    private static Mode setMode(Mode mode, RootUtils.SU su) {
+        su.runCommand(CONTROL + mode.command);
+        return readMode(su);
+    }
+
+    public static void remember(Mode mode, Context context) {
+        Control.saveSetting(mode.command, GameRenderScale.BOOT_CATEGORY, BOOT_SETTING, context);
+    }
+
+    public static boolean restore(String value, RootUtils.SU su) {
+        Mode target = Mode.parse(value);
+        Mode current = readMode(su);
+        return target != null && current != null && (current == target || setMode(target, su) == target);
     }
 
     public static LayerSample readLayer(String packageName) {

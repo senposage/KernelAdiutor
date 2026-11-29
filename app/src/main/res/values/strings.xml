@@ -970,7 +970,7 @@
     <string name="performance_overlay_scaler">Scaler %1$s</string>
     <string name="sf_upscaler_failed">SurfaceFlinger did not confirm the requested mode</string>
     <string name="sf_composition_hardware">Hardware composer</string>
-    <string name="game_render_scale_standard">Standard mode</string>
+    <string name="game_render_scale_standard">Clear override</string>
     <string name="game_render_scale_applied">Setting applied. Restart the game to use it.</string>
     <string name="game_render_scale_failed">Android Game Mode could not verify the new setting</string>
 </resources>

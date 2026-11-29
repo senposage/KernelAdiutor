@@ -276,7 +276,9 @@ public class GPUFragment extends RecyclerViewFragment {
         new AsyncTask<Void, Void, SurfaceFlingerUpscaler.Mode>() {
             @Override
             protected SurfaceFlingerUpscaler.Mode doInBackground(Void... unused) {
-                return SurfaceFlingerUpscaler.setMode(mode);
+                SurfaceFlingerUpscaler.Mode actual = SurfaceFlingerUpscaler.setMode(mode);
+                if (actual == mode) SurfaceFlingerUpscaler.remember(mode, activity);
+                return actual;
             }
 
             @Override
@@ -387,6 +389,7 @@ public class GPUFragment extends RecyclerViewFragment {
                 boolean applied = percent == 0 ? GameRenderScale.useStandardMode(packageName)
                         : GameRenderScale.apply(packageName, percent);
                 if (!applied) return R.string.game_render_scale_failed;
+                GameRenderScale.remember(packageName, percent, activity);
                 if (!relaunch) return R.string.game_render_scale_applied;
                 if (launch == null || !GameRenderScale.stopForRelaunch(packageName)) {
                     return R.string.game_render_scale_launch_failed;
