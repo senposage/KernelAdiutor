@@ -217,7 +217,7 @@ public class GPUFragment extends RecyclerViewFragment {
         Activity activity = getActivity();
         if (activity == null) return;
         Intent service = new Intent(activity, PerformanceOverlay.class);
-        if (PerformanceOverlay.isRunning()) {
+        if (Utils.isServiceRunning(PerformanceOverlay.class, activity)) {
             activity.stopService(service);
         } else if (Settings.canDrawOverlays(activity)) {
             Utils.startService(activity, service);
@@ -237,7 +237,7 @@ public class GPUFragment extends RecyclerViewFragment {
         super.onActivityResult(requestCode, resultCode, data);
         Activity activity = getActivity();
         if (requestCode == REQUEST_PERFORMANCE_OVERLAY && activity != null
-                && Settings.canDrawOverlays(activity) && !PerformanceOverlay.isRunning()) {
+                && Settings.canDrawOverlays(activity) && !Utils.isServiceRunning(PerformanceOverlay.class, activity)) {
             Utils.startService(activity, new Intent(activity, PerformanceOverlay.class));
         }
     }

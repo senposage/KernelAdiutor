@@ -322,3 +322,40 @@ zero ZRAM I/O errors.
   the 1139 x 680 buffer. The scale was the only game setting changed.
 - Local artifact E:\KA-Scale.apk, SHA-256
   21e423d93d09301569baeecf6639b2834347c9f32c0aa5460fc0aa8c2b791e5e.
+
+## Live scaler controls and performance overlay in version code 275
+
+- Source `21f7348d51613e76320c5f1260519ba92a6f8c1d`. The GrabBag
+  GPU page groups the two supported SurfaceFlinger modes and Android's
+  per-app render scale under Display scaling. `GameRenderScale` preserves
+  the custom FPS override and verifies the selected package's active
+  mode and saved scale before its optional force-stop and launch.
+  `SurfaceFlingerUpscaler` measures the largest matching SurfaceView on
+  the primary display, reads physical composition, and handles rotated
+  crops. KA saves the last successful measurement for each app.
+- `PerformanceSample` follows the top resumed app and reads actual
+  presentation timestamps from its SurfaceView or main window. The
+  average frame interval and FPS exclude pending and repeated buffers.
+  Cluster load uses per-core CPU tick deltas. The clocks come from the
+  CPU policies and GED. RAM and swap usage use `MemAvailable` and
+  `SwapFree`. The overlay refreshes about once per second while awake,
+  reads the global scaler every three seconds, and has a Stop action
+  in its notification.
+- Java 8 parser checks covered the real rotated layer dump, off and
+  unsupported compositor responses, no fresh presentations, repeated
+  buffers, CPU load, GED and memory. The offline build, APK signature
+  verification, signer comparison with version 274 and in-place install
+  passed. SDK target 27 was retained.
+- On Android 14 LOS GSI and SM-T227U kernel
+  `4.19.191-28847731-abT227USQSCEYE2 #60`, cold-launching Asphalt at
+  50% produced a 670 x 400 source for a 1340 x 800 destination. After
+  the user selected 80%, KA's own relaunch measured and stored
+  1072 x 640 to 1340 x 800 with GSR1. The overlay window coexisted with
+  CLIENT composition and `useGsr1=true`. During loading, a visible
+  overlay sample showed 13.4 FPS and 74.8 ms.
+- Loading the Scotland map killed the foreground KA process.
+  `dumpsys activity exit-info` identified LOW_MEMORY at 19:22:25 on
+  November 28, with 68 MB PSS and 83 MB RSS. This APK ran the overlay
+  alongside the app UI and did not request service restart after a kill.
+- Test APK SHA-256
+  `d0efafe2bd2407072730b276a027173e81872a2940c64c34ef8e30c26296f727`.

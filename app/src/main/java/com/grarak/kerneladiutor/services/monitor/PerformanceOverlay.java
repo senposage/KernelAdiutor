@@ -24,6 +24,7 @@ import com.grarak.kerneladiutor.R;
 import com.grarak.kerneladiutor.utils.NotificationId;
 import com.grarak.kerneladiutor.utils.kernel.gpu.PerformanceSample;
 import com.grarak.kerneladiutor.utils.kernel.gpu.SurfaceFlingerUpscaler;
+import com.grarak.kerneladiutor.utils.root.RootUtils;
 
 import java.util.Locale;
 import java.util.concurrent.Executors;
@@ -33,7 +34,6 @@ import java.util.concurrent.TimeUnit;
 public final class PerformanceOverlay extends Service {
     private static final String CHANNEL = "performance_overlay";
     private static final String STOP = "stop_performance_overlay";
-    private static volatile boolean running;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final PerformanceSample.FrameReader frameReader = new PerformanceSample.FrameReader();
@@ -44,17 +44,13 @@ public final class PerformanceOverlay extends Service {
     private long nextScalerRead;
     private SurfaceFlingerUpscaler.Mode scaler;
 
-    public static boolean isRunning() {
-        return running;
-    }
-
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && STOP.equals(intent.getAction())) {
             stopSelf();
             return START_NOT_STICKY;
         }
-        if (worker != null) return START_NOT_STICKY;
+        if (worker != null) return START_STICKY;
         if (!Settings.canDrawOverlays(this)) {
             stopSelf();
             return START_NOT_STICKY;
@@ -83,10 +79,9 @@ public final class PerformanceOverlay extends Service {
             return START_NOT_STICKY;
         }
 
-        running = true;
         worker = Executors.newSingleThreadScheduledExecutor();
         worker.scheduleWithFixedDelay(this::sample, 0, 1, TimeUnit.SECONDS);
-        return START_NOT_STICKY;
+        return START_STICKY;
     }
 
     private void addOverlay() {
@@ -169,8 +164,10 @@ public final class PerformanceOverlay extends Service {
 
     @Override
     public void onDestroy() {
-        running = false;
-        if (worker != null) worker.shutdownNow();
+        if (worker != null) {
+            worker.execute(RootUtils::closeSU);
+            worker.shutdown();
+        }
         main.removeCallbacksAndMessages(null);
         if (overlay != null) {
             windows.removeViewImmediate(overlay);
