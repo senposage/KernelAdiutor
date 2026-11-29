@@ -359,3 +359,22 @@ zero ZRAM I/O errors.
   alongside the app UI and did not request service restart after a kill.
 - Test APK SHA-256
   `d0efafe2bd2407072730b276a027173e81872a2940c64c34ef8e30c26296f727`.
+
+## Memory-pressure recovery in version code 276
+
+- Source `7db8b411f48ab229ecbd94f593b6650c58398a1e`. The manifest
+  moves `PerformanceOverlay` to `:performance` so telemetry can run
+  without the GPU and other KA screens resident. `GPUFragment`
+  queries the service with ActivityManager across the process boundary.
+  The service requests a sticky restart after a kill and closes its root
+  session on explicit stop. It still requires the app's overlay permission.
+- Rebuilt offline with Java 8 using the same Android SDK and signing
+  identity, verified the APK, and installed it in place. While Asphalt
+  stayed in the foreground, the dedicated process used 50,462 KiB PSS.
+  Sending SIGKILL only to the overlay process caused Android to start
+  a new PID and recreate the window in roughly two seconds. Asphalt
+  continued under the same PID and GSR1 remained enabled. This tests
+  the restart path. A fresh full map load under comparable memory
+  pressure remains to be verified.
+- Local artifact `E:\KA-Performance.apk`, SHA-256
+  `3f82b22879bc97b2a814637666085b609109cb553329475da5efb29deaa8a84d`.
