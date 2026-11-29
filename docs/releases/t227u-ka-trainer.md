@@ -378,3 +378,6 @@ zero ZRAM I/O errors.
   pressure remains to be verified.
 - Local artifact `E:\KA-Performance.apk`, SHA-256
   `3f82b22879bc97b2a814637666085b609109cb553329475da5efb29deaa8a84d`.
+- Version 276 was visible on the Scotland race results screen after
+  recovery. It reported 36.8 FPS, 27.2 ms, GSR1 and 1,252 of 2,039 MiB
+  swap in use. The result-screen sample is a functional check.
