@@ -20,3 +20,6 @@
   vendor firmware, PPM, thermal policy or hotplug takes over the setting
   as relevant. Treat host-only builds as test candidates until hardware
   behavior is verified.
+
+- Use GrabBag 22X and `grabbag-22x-*` tags for shared releases. Use
+  model-specific tags for kernel releases.
