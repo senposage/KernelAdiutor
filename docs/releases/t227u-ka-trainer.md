@@ -381,3 +381,24 @@ zero ZRAM I/O errors.
 - Version 276 was visible on the Scotland race results screen after
   recovery. It reported 36.8 FPS, 27.2 ms, GSR1 and 1,252 of 2,039 MiB
   swap in use. The result-screen sample is a functional check.
+
+## Compositor scaler selection in version code 277
+
+- Source `7667b2e1033a55ac1e26b2f3b5e717d127c3c814`. To support
+  matched comparisons on the T227U, `SurfaceFlingerUpscaler` reads the
+  advertised filter list, keeps the 0.3-test Off and GSR1 fallback, and
+  parses the new per-layer mode together with the actual HWC composition.
+  `GPUFragment` uses the advertised choices for the picker and includes
+  the measured layer mode after a relaunch. `PerformanceOverlay`
+  displays the global active mode from the same adapter. Slider
+  percentages, Android Game Mode behavior, and the overlay service
+  recovery settings carry forward from 276.
+- The Java 8 fixture passed legacy and expanded mode discovery, unknown
+  mode handling, write readback, and rotated layer readback including
+  DEVICE composition. Offline build, signature check against 276,
+  in-place install, and the Downloads copy checksum passed on the
+  SM-T227U running `4.19.191-28847731-abT227USQSCEYE2 #60`. The
+  new mode picker depends on the matching 0.4-test SurfaceFlinger
+  module at boot. Live composition of the additional modes is pending.
+- `E:\KA-Scalers.apk` SHA-256
+  `048002787df2dee3d692e940aa7b3f4b3f5c385ef4ab4561b1dd915f855baf16`.
