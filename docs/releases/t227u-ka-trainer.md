@@ -402,3 +402,6 @@ zero ZRAM I/O errors.
   module at boot. Live composition of the additional modes is pending.
 - `E:\KA-Scalers.apk` SHA-256
   `048002787df2dee3d692e940aa7b3f4b3f5c385ef4ab4561b1dd915f855baf16`.
+- With 0.3-test still active on the tablet, the KA 277 GPU picker
+  displayed Off and GSR1 and retained the live GSR1 setting. This
+  verifies the legacy fallback through the app.
