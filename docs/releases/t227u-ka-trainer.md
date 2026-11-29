@@ -405,3 +405,43 @@ zero ZRAM I/O errors.
 - With 0.3-test still active on the tablet, the KA 277 GPU picker
   displayed Off and GSR1 and retained the live GSR1 setting. This
   verifies the legacy fallback through the app.
+
+## Authoritative Android render scaling in version code 278
+
+- Source `7b2c8e8c75e6a475eb178af4f8737f09c88093d5`. A saved 80%
+  Custom record survived reboot while Android selected Standard.
+  KA now registers an explicitly selected Custom override in Android's
+  base game-overlay profile before applying the saved percentage. This
+  keeps it visible to boot-time Game Manager validation. The registration
+  retains other mode records and the active Custom FPS override. Clear
+  override selects Standard and removes only KA's registration and
+  saved target.
+- `GPUFragment` saves verified scale and filter choices. `ApplyOnBoot`
+  handles the typed display settings separately from optional GPU
+  clock tuning and validates the Game Manager and SurfaceFlinger
+  readbacks. A running game can be relaunched explicitly from the GPU screen.
+- Host fixtures verified registration, idempotent reuse, clearing,
+  preservation of OEM modes and FPS, rollback after a rejected write,
+  and filter restore. The offline build, matching signature and
+  in-place upgrade passed. On the tablet, the normal KA action saved
+  both the 80% target and the user's GPU bilinear choice. KA relaunch
+  produced 1072 x 640 to 1340 x 800 with CLIENT composition and
+  bilinear. A DeviceConfig refresh preserved Custom and the buffer.
+  Restore of the saved filter on a full reboot is pending.
+- `E:/KA-ScalePin.apk` SHA-256
+  `716d6ad1ebc3ff7eaef7bca8de1a2298d51a577feefb074f6231d8c464021abc`.
+
+## Additional scaler selections in version code 279
+
+- Source `385df97f9da48e5967b2bf3b5e717d127c3c814`. Adds Lanczos-2
+  and Catmull-Rom to the dynamic picker, overlay, verified layer
+  readback, and existing saved-mode handling. They become available
+  when the compositor advertises them.
+- The offline build and signer comparison with 278 passed. The host
+  adapter check exercised all eight advertised options and both new
+  command readbacks. The live tablet validation through the normal
+  entry point was on 278 and the six-option 0.4-test compositor. The
+  279 and 0.5-test pair awaits a module boot and gameplay comparison.
+- `GrabBag-KA.apk` SHA-256
+  `eaf442a5c223d44ecbb1c357f52e17358b7df99208267e00c61ca29d548a039a`.
+  This is the shared app in `E:/GrabBag-2026-11-28.zip`.
