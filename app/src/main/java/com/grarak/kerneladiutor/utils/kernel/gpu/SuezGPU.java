@@ -167,6 +167,6 @@ public final class SuezGPU {
     }
 
     public static void resetOppVoltage(OppVoltage voltage, Context context) {
-        setOppVoltage(voltage, 0, context);
+        setOppVoltage(voltage, voltage.getStockMillivolts(), context);
     }
 }

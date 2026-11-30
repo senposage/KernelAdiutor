@@ -280,6 +280,6 @@ public final class SuezDVFS {
     /** Restore one OPP to the immutable vendor voltage captured by the driver. */
     public static void resetOppVoltage(int cpu, OppVoltage voltage, String category,
                                        android.content.Context context) {
-        setOppVoltage(cpu, voltage, 0, category, context);
+        setOppVoltage(cpu, voltage, voltage.getStockMillivolts(), category, context);
     }
 }

@@ -97,7 +97,7 @@ public class CPUVoltageFragment extends RecyclerViewFragment {
         if (mSuezVoltage) {
             DescriptionView reset = new DescriptionView();
             reset.setTitle("Restore all stock voltages");
-            reset.setSummary("Resets every LITTLE and big OPP to its vendor default.");
+            reset.setSummary("Applies the displayed stock voltage to every LITTLE and big OPP.");
             reset.setFullSpan(true);
             reset.setOnItemClickListener(item -> {
                 resetSuezVoltages(0);

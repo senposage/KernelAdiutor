@@ -146,7 +146,7 @@ public class GPUFragment extends RecyclerViewFragment {
 
         DescriptionView reset = new DescriptionView();
         reset.setTitle("Restore all stock voltages");
-        reset.setSummary("Resets every GPU OPP to its PTP-calibrated vendor value.");
+        reset.setSummary("Applies the displayed stock voltage to every GPU OPP.");
         reset.setOnItemClickListener(item -> {
             for (SuezGPU.OppVoltage voltage : SuezGPU.getOppVoltages()) {
                 SuezGPU.resetOppVoltage(voltage, getActivity());
